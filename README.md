@@ -1,5 +1,7 @@
 # t2-mcp
 
+[![GitHub](https://img.shields.io/badge/GitHub-vhxubo%2Ft2--mcp-181717?logo=github)](https://github.com/vhxubo/t2-mcp)
+
 浏览 2libra（T2）社区的**通用客户端套件**：一个 MCP 服务、一个 CLI 工具、一份技能说明。
 
 与具体客户端无关——Claude Desktop、Claude Code、Cursor、VS Code、Cline、Continue、Codex CLI，以及 WorkBuddy，都能用。不需要 WorkBuddy 账号。
@@ -94,7 +96,7 @@ t2-mcp/
 | --- | --- |
 | `t2-desktop` | 桌面客户端；本项目的工具分组对齐其主窗口侧边栏 |
 | `t2-notify` | 通知工具 |
-| WorkBuddy 插件 `t2-community` | 同一套 MCP 实现的插件封装，仅限 WorkBuddy 内使用 |
+| [t2-community](https://github.com/vhxubo/t2-community) | WorkBuddy 插件封装（同一套 MCP 实现） |
 
 ## License
 
