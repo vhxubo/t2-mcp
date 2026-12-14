@@ -195,7 +195,7 @@ class T2Error(RuntimeError):
 def http_json(url, method="GET", form=None, token=None):
     data = urllib.parse.urlencode(form).encode() if form else None
     headers = {"Accept": "application/json",
-               "User-Agent": "T2-WorkBuddy-Connector/2.2 (+https://vhxubo.com)"}
+               "User-Agent": "t2-mcp/1.0 (+https://vhxubo.com)"}
     if token:
         headers["Authorization"] = "Bearer " + token
     if data:
@@ -433,7 +433,7 @@ def start_login(extra_scopes=""):
             self.end_headers()
             self.wfile.write(
                 "<html><body style='font-family:sans-serif;padding:40px;line-height:1.6'>"
-                "2Libra 授权流程已结束，可以关闭此页面并回到 WorkBuddy。</body></html>".encode("utf-8")
+                "2libra 授权流程已结束，可以关闭此页面并回到你的 MCP 客户端。</body></html>".encode("utf-8")
             )
 
         def log_message(self, *_args):
