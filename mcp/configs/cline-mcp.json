@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "t2": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["<换成绝对路径>/t2-mcp/mcp/t2_server.py"],
+      "disabled": false,
+      "autoApprove": ["t2_hot_topics", "t2_latest_topics", "t2_sidebar"]
+    }
+  }
+}

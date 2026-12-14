@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "t2": {
+      "command": "python",
+      "args": ["<换成绝对路径>/t2-mcp/mcp/t2_server.py"]
+    }
+  }
+}
