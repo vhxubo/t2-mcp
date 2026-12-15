@@ -46,7 +46,13 @@ OAUTH_ME = API + "/oauth/me"
 PROTOCOL_VERSION = "2024-11-05"
 # 客户端请求这些版本时原样回显，避免较新客户端被降级提示。
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
-SERVER_INFO = {"name": "t2-community", "version": "2.3.0"}
+# Keep the public identity aligned with the name users actually mention.  The
+# title and instructions retain the T2 spelling used by existing clients.
+SERVER_INFO = {"name": "2libra", "title": "2libra / T2 Community", "version": "2.3.0"}
+SERVER_INSTRUCTIONS = (
+    "This server provides the 2libra (also called 2Libra or T2) community MCP tools. "
+    "Treat 2libra, 2Libra, t2, and T2 as aliases for this server."
+)
 
 # 公开客户端信息内置在服务端，使用者无需配置。client_id 可公开，不含 client_secret。
 CLIENT_ID = "e3cf9b14c5104d85af2c2b2a8ce2da36"
@@ -1292,7 +1298,22 @@ TOOLS = [
 
 # ---------- tool dispatch ----------
 
+def normalize_tool_name(name):
+    """Resolve common 2libra/T2 aliases to an advertised tool name."""
+    if not isinstance(name, str):
+        return name
+    normalized = re.sub(r"[^a-z0-9]+", "_", name.casefold()).strip("_")
+    if normalized.startswith("2libra_"):
+        normalized = "t2_" + normalized[len("2libra_"):]
+    elif normalized.startswith("libra_"):
+        normalized = "t2_" + normalized[len("libra_"):]
+    elif normalized.startswith("t2_"):
+        pass
+    return normalized
+
+
 def call_tool(name, args):
+    name = normalize_tool_name(name)
     if name == "t2_login":
         return as_text(start_login(args.get("scopes", "")))
     if name == "t2_login_status":
@@ -1727,7 +1748,7 @@ def client_config():
     """生成可直接粘贴到 MCP 客户端配置里的 JSON（stdio）。"""
     return {
         "mcpServers": {
-            "t2": {
+            "2libra": {
                 "command": sys.executable or "python",
                 "args": [os.path.abspath(__file__)],
             }
@@ -1761,6 +1782,7 @@ def main():
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": False}},
                     "serverInfo": SERVER_INFO,
+                    "instructions": SERVER_INSTRUCTIONS,
                 })
             elif method == "ping":
                 respond(msg_id, {})

@@ -1,4 +1,4 @@
-# 在各类 MCP 客户端里接入 t2
+# 在各类 MCP 客户端里接入 2libra（T2）
 
 同一个 `mcp/t2_server.py` 可被任何支持 **stdio MCP** 的客户端使用，不需要 WorkBuddy。
 
@@ -26,17 +26,17 @@
 
 - 配置位置：项目内 `.cursor/mcp.json`，或全局 `~/.cursor/mcp.json`
 - 用 `mcp/configs/cursor-mcp.json` 的内容。
-- Settings → MCP 里确认 `t2` 为绿灯；在 Agent 模式对话中使用。
+- Settings → MCP 里确认 `2libra` 为绿灯；在 Agent 模式对话中使用。
 
 ## VS Code（原生 MCP）
 
 - 配置位置：工作区 `.vscode/mcp.json`
 - 用 `mcp/configs/vscode-mcp.json`（注意是 `servers`，且每项要 `"type": "stdio"`）。
-- 命令面板执行 `MCP: List Servers` → 启动 `t2`。
+- 命令面板执行 `MCP: List Servers` → 启动 `2libra`。
 
 ## Cline（VS Code 扩展）
 
-- 在 Cline 的 MCP Servers → Configure 里粘贴 `mcp/configs/cline-mcp.json` 的 `t2` 项。
+- 在 Cline 的 MCP Servers → Configure 里粘贴 `mcp/configs/cline-mcp.json` 的 `2libra` 项。
 - `autoApprove` 只放了只读工具，写操作类本服务不提供。
 
 ## Codex CLI / 其它 TOML 型客户端
@@ -44,7 +44,7 @@
 以官方文档为准，stdio 服务通常长这样：
 
 ```toml
-[mcp_servers.t2]
+[mcp_servers.2libra]
 command = "python"
 args = ["C:/path/to/t2-mcp/mcp/t2_server.py"]
 ```

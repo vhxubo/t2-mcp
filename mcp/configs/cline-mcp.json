@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "t2": {
+    "2libra": {
       "type": "stdio",
       "command": "python",
       "args": ["<换成绝对路径>/t2-mcp/mcp/t2_server.py"],
