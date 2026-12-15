@@ -252,12 +252,62 @@ def refresh_tokens(tokens):
     form = {"grant_type": "refresh_token", "refresh_token": rt, "client_id": CLIENT_ID}
     status, body = http_json(TOKEN_ENDPOINT, "POST", form=form)
     env = envelope(body)
-    if status != 200 or env["c"] != 0 or not isinstance(env["d"], dict):
-        raise RuntimeError("刷新令牌失败（%s）：%s" % (status, env.get("m")))
-    fresh = dict(env["d"])
+    fresh_data = env.get("d") if env.get("c") == 0 else None
+    if fresh_data is None and isinstance(body, dict) and body.get("access_token"):
+        fresh_data = body
+    if status != 200 or not isinstance(fresh_data, dict) or not fresh_data.get("access_token"):
+        message = env.get("m")
+        if isinstance(body, dict):
+            message = message or body.get("error_description") or body.get("error")
+        raise RuntimeError("刷新令牌失败（%s）：%s" % (status, message or "OAuth 服务未返回有效令牌"))
+    # OAuth servers may omit refresh_token when rotating is disabled. Keep the
+    # previous one so the next expiry can still be recovered automatically.
+    fresh = dict(tokens)
+    fresh.update(fresh_data)
     fresh["obtained_at"] = int(time.time())
     save_tokens(fresh)
     return fresh
+
+
+def token_expired(tokens, leeway=30):
+    """Whether an access token is missing or close to its expiry time."""
+    if not tokens or not tokens.get("access_token"):
+        return True
+    try:
+        expires_in = int(tokens.get("expires_in", 0))
+        obtained_at = int(tokens.get("obtained_at", 0))
+    except (TypeError, ValueError):
+        return False
+    if expires_in <= 0 or obtained_at <= 0:
+        return False
+    return time.time() >= obtained_at + expires_in - leeway
+
+
+def authorized_request(url, tokens):
+    """Perform one authenticated request and recover once from expiry/401."""
+    if token_expired(tokens):
+        with _refresh_lock:
+            current = load_tokens()
+            if current and current.get("refresh_token"):
+                if token_expired(current):
+                    tokens = refresh_tokens(current)
+                else:
+                    tokens = current
+    status, body = http_json(url, token=tokens.get("access_token") if tokens else None)
+    if status == 401 and tokens:
+        retry = False
+        with _refresh_lock:
+            current = load_tokens()
+            if current and current.get("refresh_token"):
+                # Another concurrent call may already have refreshed the token.
+                if current.get("access_token") == tokens.get("access_token"):
+                    tokens = refresh_tokens(current)
+                else:
+                    tokens = current
+                retry = True
+        if retry:
+            status, body = http_json(url, token=tokens.get("access_token"))
+    return status, body, tokens
 
 
 def api(path, params=None, use_token=True):
@@ -266,18 +316,14 @@ def api(path, params=None, use_token=True):
     if params:
         url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
     tokens = load_tokens() if use_token else None
-    status, body = http_json(url, token=tokens.get("access_token") if tokens else None)
+    if tokens:
+        status, body, tokens = authorized_request(url, tokens)
+    else:
+        status, body = http_json(url)
     env = envelope(body)
     if status == 401 and not tokens:
         raise T2Error("该端点需要登录后访问（401）。请先 t2_login 授权，再用 t2_login_status 确认。",
                       status=401, code="unauthorized")
-    if status == 401 and tokens:
-        with _refresh_lock:
-            current = load_tokens()
-            if current is tokens or (current and current.get("refresh_token") == tokens.get("refresh_token")):
-                tokens = refresh_tokens(current)
-        status, body = http_json(url, token=tokens.get("access_token"))
-        env = envelope(body)
     if status >= 400 or env["c"] != 0:
         raise _api_error(status, env)
     return env["d"], tokens
@@ -334,12 +380,21 @@ def _login_snapshot():
 
 
 def _login_payload(snap, **extra):
+    status = snap["status"]
+    if status == "pending":
+        next_step = ("把 authorization_url 原样发给用户，请其在浏览器打开并确认授权；"
+                     "完成后再用 t2_login_status 查询，不要重复调用 t2_login 等待。")
+    elif status == "authorized":
+        next_step = "授权已完成，可直接调用需要登录的工具；建议先调用 t2_me 验证当前身份。"
+    elif status in ("error", "expired"):
+        next_step = "授权未完成，请重新调用 t2_login 发起授权。"
+    else:
+        next_step = "请先调用 t2_login 发起授权。"
     payload = {
-        "status": snap["status"],
+        "status": status,
         "scope": snap.get("scope", ""),
         "expires_in": max(0, int(snap["expires_at"] - time.time())) if snap.get("expires_at") else 0,
-        "next_step": ("把 authorization_url 原样发给用户，请其在浏览器打开并确认授权；"
-                      "完成后再用 t2_login_status 查询，不要重复调用 t2_login 等待。"),
+        "next_step": next_step,
     }
     if snap.get("url"):
         payload["authorization_url"] = snap["url"]
@@ -383,9 +438,15 @@ def _login_worker(server, state, verifier, box):
         # must be hosted server-side and are intentionally unsupported here.
         status, body = http_json(TOKEN_ENDPOINT, "POST", form=form)
         env = envelope(body)
-        if status != 200 or env["c"] != 0 or not isinstance(env["d"], dict):
-            raise RuntimeError("换取令牌失败（%s）：%s" % (status, env.get("m")))
-        tokens = dict(env["d"])
+        token_data = env.get("d") if env.get("c") == 0 else None
+        if token_data is None and isinstance(body, dict) and body.get("access_token"):
+            token_data = body
+        if status != 200 or not isinstance(token_data, dict) or not token_data.get("access_token"):
+            message = env.get("m")
+            if isinstance(body, dict):
+                message = message or body.get("error_description") or body.get("error")
+            raise RuntimeError("换取令牌失败（%s）：%s" % (status, message or "OAuth 服务未返回有效令牌"))
+        tokens = dict(token_data)
         tokens["obtained_at"] = int(time.time())
         save_tokens(tokens)
         _set_login(status="authorized", error=None, scope=str(tokens.get("scope", "")))
@@ -428,6 +489,8 @@ def start_login(extra_scopes=""):
                 box["error"] = q["error"][0]
             else:
                 box["code"] = q.get("code", [None])[0]
+                if not box["code"]:
+                    box["error"] = "回调缺少 authorization code"
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -1250,12 +1313,8 @@ def call_tool(name, args):
         if not tokens:
             raise RuntimeError("尚未授权。请先调用 t2_login 获取 authorization_url 交给用户在浏览器确认，"
                                "再用 t2_login_status 查询，成功后重试 t2_me。")
-        status, body = http_json(OAUTH_ME, token=tokens.get("access_token"))
+        status, body, _tokens = authorized_request(OAUTH_ME, tokens)
         env = envelope(body)
-        if status == 401:
-            tokens = refresh_tokens(tokens)
-            status, body = http_json(OAUTH_ME, token=tokens.get("access_token"))
-            env = envelope(body)
         if status >= 400 or env["c"] != 0:
             raise _api_error(status, env)
         return as_text(env["d"])
